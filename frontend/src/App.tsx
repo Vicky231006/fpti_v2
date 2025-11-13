@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Routes, Route, Navigate } from 'react-router-dom'
+import { Routes, Route, Navigate, useNavigate } from 'react-router-dom'
 import { Toaster } from 'sonner'
 import OnboardingSurveyPage from '@pages/OnboardingSurveyPage'
 import DashboardPage from '@pages/DashboardPage'
@@ -11,8 +11,12 @@ function App() {
   const { isAuthenticated, isLoading } = useAuth()
   const [theme, setTheme] = useState<'light' | 'dark'>('dark')
   const [routeKey, setRouteKey] = useState(0)
-  // Re-read onboarding state on every render to ensure it's fresh
-  const isOnboardingComplete = !!localStorage.getItem('onboarding_completed')
+  const navigate = useNavigate()
+
+  // Dynamically track onboarding completion
+  const [isOnboardingComplete, setIsOnboardingComplete] = useState(
+    !!localStorage.getItem('onboarding_completed')
+  )
 
   useEffect(() => {
     const savedTheme = localStorage.getItem('theme') as 'light' | 'dark'
@@ -26,23 +30,20 @@ function App() {
     localStorage.setItem('theme', theme)
   }, [theme])
 
-  // Reset onboarding state when user logs out AND force route re-evaluation
   useEffect(() => {
     if (!isAuthenticated) {
-      // User logged out - clear onboarding state
       localStorage.removeItem('onboarding_completed')
       localStorage.removeItem('onboarding_data')
       localStorage.removeItem('onboarding_csv')
+      setIsOnboardingComplete(false)
     }
-    // Force Routes component to re-evaluate by changing key
     setRouteKey((prev) => prev + 1)
   }, [isAuthenticated])
 
-  // Listen for changes to onboarding_completed in localStorage
   useEffect(() => {
     const handleStorageChange = (e: StorageEvent) => {
-      if (e.key === 'onboarding_completed' || e.key === 'onboarding_data') {
-        // Force re-render by updating route key
+      if (e.key === 'onboarding_completed') {
+        setIsOnboardingComplete(!!e.newValue)
         setRouteKey((prev) => prev + 1)
       }
     }
@@ -50,6 +51,12 @@ function App() {
     window.addEventListener('storage', handleStorageChange)
     return () => window.removeEventListener('storage', handleStorageChange)
   }, [])
+
+  useEffect(() => {
+    if (isAuthenticated && isOnboardingComplete) {
+      navigate('/dashboard', { replace: true })
+    }
+  }, [isAuthenticated, isOnboardingComplete, navigate])
 
   if (isLoading) {
     return (
@@ -75,7 +82,6 @@ function App() {
           // Authenticated AND onboarding complete - show dashboard
           <>
             <Route path="/dashboard" element={<DashboardPage />} />
-            <Route path="/onboarding" element={<Navigate to="/dashboard" replace />} />
             <Route path="/*" element={<Navigate to="/dashboard" replace />} />
           </>
         ) : (
